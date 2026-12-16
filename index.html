@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capteur de Bruit &amp; Image Mystère</title>
+  <style>
+    :root {
+      --bg-calm: #2ecc71;
+      --bg-warn: #f39c12;
+      --bg-loud: #e74c3c;
+      --bg-win: #8e44ad;
+      --card-bg: #ffffff;
+      --tile-bg: #2c3e50;
+      --tile-border: #1a252f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: 'Segoe UI', system-ui, -apple-system, Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background-color: var(--bg-calm);
+      transition: background-color 0.45s ease;
+      color: white;
+      text-align: center;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    /* Bandeau d'état principal */
+    #status-text {
+      font-size: clamp(1.6rem, 4.5vw, 2.8rem);
+      font-weight: 800;
+      margin: 6px 0 10px;
+      text-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+      letter-spacing: 0.3px;
+    }
+
+    /* Boîte de message non-bloquante (remplace alert) */
+    #message-box {
+      display: none;
+      background: rgba(20, 20, 30, 0.88);
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      max-width: min(92vw, 540px);
+      font-size: 0.95rem;
+      line-height: 1.4;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    #message-box.visible {
+      display: block;
+    }
+
+    /* Jauge de volume sonore */
+    .meter-wrapper {
+      width: min(90vw, 420px);
+      margin-bottom: 12px;
+    }
+
+    #meter-bar {
+      position: relative;
+      width: 100%;
+      height: 18px;
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    #meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ffffff, #fff9c4);
+      border-radius: 12px;
+      transition: width 0.08s linear;
+    }
+
+    /* Repère visuel du seuil maximal sur la jauge */
+    #threshold-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background-color: #ffeb3b;
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+      left: 35%;
+      pointer-events: none;
+    }
+
+    .sub-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      margin-top: 5px;
+      opacity: 0.95;
+      font-weight: 600;
+    }
+
+    /* Conteneur responsive de l'image mystère */
+    #mystery-container {
+      position: relative;
+      width: min(92vw, 480px);
+      aspect-ratio: 4 / 3;
+      background-color: var(--card-bg);
+      border-radius: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+      margin: 10px 0 18px;
+      border: 4px solid rgba(255, 255, 255, 0.35);
+    }
+
+    #mystery-image {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #grid-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+    }
+
+    .tile {
+      background: linear-gradient(135deg, #34495e, #2c3e50);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.2rem, 3.5vw, 1.8rem);
+      font-weight: bold;
+      color: rgba(255, 255, 255, 0.35);
+    }
+
+    .tile.revealed {
+      opacity: 0;
+      transform: scale(0.72) rotate(6deg);
+      pointer-events: none;
+    }
+
+    /* Panneau de contrôle */
+    #controls {
+      background: rgba(0, 0, 0, 0.25);
+      backdrop-filter: blur(6px);
+      padding: 16px 20px;
+      border-radius: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: center;
+      width: min(94vw, 820px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    }
+
+    button, label.custom-file {
+      background-color: white;
+      color: #2c3e50;
+      border: none;
+      padding: 11px 16px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.2s;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover, label.custom-file:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    button:active, label.custom-file:active {
+      transform: scale(0.97);
+    }
+
+    button.secondary {
+      background-color: rgba(255, 255, 255, 0.88);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 8px 12px;
+      border-radius: 10px;
+      min-width: 175px;
+    }
+
+    .slider-group input[type="range"] {
+      width: 100%;
+      margin-top: 6px;
+      accent-color: #ffffff;
+      cursor: pointer;
+    }
+
+    #sim-group {
+      display: none;
+      border: 1px dashed rgba(255, 255, 255, 0.5);
+    }
+
+    #sim-group.visible {
+      display: flex;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="status-text">Cliquez sur Démarrer le micro</div>
+
+  <div id="message-box" role="status" aria-live="polite"></div>
+
+  <div class="meter-wrapper">
+    <div id="meter-bar">
+      <div id="meter-fill"></div>
+      <div id="threshold-marker" title="Limite de tolérance au bruit"></div>
+    </div>
+    <div class="sub-info">
+      <span>Niveau sonore : <strong id="vol-val">0</strong>%</span>
+      <span>Image : <strong id="img-counter">1 / 25</strong></span>
+      <span>Cases révélées : <strong id="tiles-count">0</strong> / 16</span>
+    </div>
+  </div>
+
+  <div id="mystery-container">
+    <img id="mystery-image" src="" alt="Image mystère à découvrir">
+    <div id="grid-overlay"></div>
+  </div>
+
+  <div id="controls">
+    <button id="start-btn">🎤 Démarrer le micro</button>
+    <button id="pause-btn" style="display:none;">⏸️ Pause</button>
+    <button id="next-btn">🔄 Nouvelle image</button>
+
+    <label class="custom-file">
+      📁 Choisir mes images
+      <input type="file" id="image-loader" accept="image/*" multiple>
+    </label>
+
+    <button id="sound-toggle" class="secondary" title="Activer ou couper le carillon de victoire">🔔 Sons : Activés</button>
+
+    <div class="slider-group">
+      <label for="threshold">Tolérance au bruit : <span id="thresh-val">35</span>%</label>
+      <input type="range" id="threshold" min="5" max="90" value="35">
+    </div>
+
+    <div class="slider-group">
+      <label for="speed">Vitesse (sec/case) : <span id="speed-val">3</span>s</label>
+      <input type="range" id="speed" min="1" max="15" value="3">
+    </div>
+
+    <!-- Curseur de secours si le microphone n'est pas disponible -->
+    <div class="slider-group" id="sim-group">
+      <label for="sim-slider">🎛️ Volume simulé : <span id="sim-val">15</span>%</label>
+      <input type="range" id="sim-slider" min="0" max="100" value="15">
+    </div>
+  </div>
+
+  <script>
+    const statusText = document.getElementById('status-text');
+    const messageBox = document.getElementById('message-box');
+    const mysteryImg = document.getElementById('mystery-image');
+    const gridOverlay = document.getElementById('grid-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const pauseBtn = document.getElementById('pause-btn');
+    const nextBtn = document.getElementById('next-btn');
+    const soundToggle = document.getElementById('sound-toggle');
+    const imageLoader = document.getElementById('image-loader');
+    const thresholdSlider = document.getElementById('threshold');
+    const threshVal = document.getElementById('thresh-val');
+    const thresholdMarker = document.getElementById('threshold-marker');
+    const speedSlider = document.getElementById('speed');
+    const speedVal = document.getElementById('speed-val');
+    const meterFill = document.getElementById('meter-fill');
+    const volVal = document.getElementById('vol-val');
+    const imgCounter = document.getElementById('img-counter');
+    const tilesCount = document.getElementById('tiles-count');
+    const simGroup = document.getElementById('sim-group');
+    const simSlider = document.getElementById('sim-slider');
+    const simVal = document.getElementById('sim-val');
+
+    // Banque de 25 illustrations vectorielles variées (fonctionne 100 % hors-ligne)
+    const builtInSvgs = [
+      // 1. Lion souriant
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#87CEEB"/><circle cx="320" cy="60" r="35" fill="#FFD700"/><path d="M0 220 Q100 180 200 220 T400 220 L400 300 L0 300 Z" fill="#2ECC71"/><circle cx="200" cy="165" r="56" fill="#D35400"/><circle cx="200" cy="165" r="44" fill="#F39C12"/><circle cx="183" cy="156" r="5" fill="#1A1A1A"/><circle cx="217" cy="156" r="5" fill="#1A1A1A"/><polygon points="195,168 205,168 200,175" fill="#C0392B"/><path d="M185 182 Q200 196 215 182" stroke="#1A1A1A" stroke-width="4" fill="none" stroke-linecap="round"/><polygon points="162,126 177,98 192,126" fill="#E67E22"/><polygon points="208,126 223,98 238,126" fill="#E67E22"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="23" font-weight="bold" fill="white" text-anchor="middle">BRAVO LA CLASSE !</text></svg>`,
+      // 2. Fusée spatiale
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1A1A2E"/><circle cx="65" cy="50" r="3" fill="white"/><circle cx="310" cy="70" r="4" fill="white"/><circle cx="130" cy="215" r="3" fill="white"/><circle cx="345" cy="195" r="3" fill="white"/><circle cx="95" cy="130" r="2" fill="#F1C40F"/><polygon points="200,40 170,120 230,120" fill="#E74C3C"/><rect x="170" y="120" width="60" height="90" fill="#ECF0F1"/><polygon points="170,170 138,212 170,212" fill="#E74C3C"/><polygon points="230,170 262,212 230,212" fill="#E74C3C"/><circle cx="200" cy="152" r="16" fill="#3498DB" stroke="#BDC3C7" stroke-width="4"/><polygon points="180,210 200,258 220,210" fill="#F1C40F"/><text x="200" y="286" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#F1C40F" text-anchor="middle">MISSION RÉUSSIE !</text></svg>`,
+      // 3. Coffre au trésor
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#A3E4D7"/><path d="M0 235 Q200 215 400 235 L400 300 L0 300 Z" fill="#F7DC6F"/><rect x="130" y="150" width="140" height="95" rx="10" fill="#E67E22"/><rect x="130" y="128" width="140" height="32" rx="6" fill="#BA4A00"/><rect x="185" y="143" width="30" height="26" rx="4" fill="#F1C40F"/><circle cx="200" cy="156" r="5" fill="#1A1A1A"/><polygon points="200,32 212,68 250,68 220,90 230,125 200,103 170,125 180,90 150,68 188,68" fill="#F1C40F"/><text x="200" y="280" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#1E8449" text-anchor="middle">TRÉSOR DÉCOUVERT !</text></svg>`,
+      // 4. Coupe des champions
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#5DADE2"/><path d="M140 75 L260 75 L245 162 C240 192 160 192 155 162 Z" fill="#F1C40F"/><path d="M140 90 C108 90 108 138 148 143" stroke="#F39C12" stroke-width="10" fill="none"/><path d="M260 90 C292 90 292 138 252 143" stroke="#F39C12" stroke-width="10" fill="none"/><rect x="188" y="182" width="24" height="35" fill="#F39C12"/><rect x="155" y="217" width="90" height="22" rx="6" fill="#D35400"/><polygon points="200,100 206,118 225,118 210,129 216,147 200,136 184,147 190,129 175,118 194,118" fill="white"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">CHAMPIONS DU CALME !</text></svg>`,
+      // 5. Arc-en-ciel & nuages
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#D6EAF8"/><path d="M60 220 A140 140 0 0 1 340 220" stroke="#E74C3C" stroke-width="14" fill="none"/><path d="M74 220 A126 126 0 0 1 326 220" stroke="#F39C12" stroke-width="14" fill="none"/><path d="M88 220 A112 112 0 0 1 312 220" stroke="#F1C40F" stroke-width="14" fill="none"/><path d="M102 220 A98 98 0 0 1 298 220" stroke="#2ECC71" stroke-width="14" fill="none"/><path d="M116 220 A84 84 0 0 1 284 220" stroke="#3498DB" stroke-width="14" fill="none"/><circle cx="75" cy="220" r="28" fill="white"/><circle cx="105" cy="215" r="32" fill="white"/><circle cx="132" cy="222" r="24" fill="white"/><circle cx="270" cy="222" r="24" fill="white"/><circle cx="298" cy="215" r="32" fill="white"/><circle cx="328" cy="220" r="28" fill="white"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#2874A6" text-anchor="middle">ARC-EN-CIEL DU CALME !</text></svg>`,
+      // 6. Sous-marin jaune
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1B4F72"/><circle cx="95" cy="95" r="8" fill="rgba(255,255,255,0.4)"/><circle cx="115" cy="65" r="5" fill="rgba(255,255,255,0.4)"/><circle cx="310" cy="80" r="7" fill="rgba(255,255,255,0.4)"/><rect x="175" y="95" width="45" height="35" rx="8" fill="#F39C12"/><rect x="192" y="72" width="10" height="26" fill="#E67E22"/><rect x="192" y="72" width="24" height="9" rx="4" fill="#E67E22"/><ellipse cx="205" cy="165" rx="95" ry="45" fill="#F1C40F"/><polygon points="95,165 72,145 72,185" fill="#E67E22"/><circle cx="165" cy="165" r="14" fill="#85C1E9" stroke="#D35400" stroke-width="4"/><circle cx="205" cy="165" r="14" fill="#85C1E9" stroke="#D35400" stroke-width="4"/><circle cx="245" cy="165" r="14" fill="#85C1E9" stroke="#D35400" stroke-width="4"/><text x="200" y="275" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#F9E79F" text-anchor="middle">EXPLORATEURS DES MERS !</text></svg>`,
+      // 7. Château fort
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#AED6F1"/><rect x="0" y="230" width="400" height="70" fill="#27AE60"/><rect x="115" y="120" width="45" height="110" fill="#BDC3C7"/><rect x="240" y="120" width="45" height="110" fill="#BDC3C7"/><rect x="155" y="145" width="90" height="85" fill="#D5D8DC"/><polygon points="110,120 137,80 165,120" fill="#E74C3C"/><polygon points="235,120 262,80 290,120" fill="#E74C3C"/><path d="M180 230 L180 185 A20 20 0 0 1 220 185 L220 230 Z" fill="#7E5109"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="white" text-anchor="middle">CHEVALIERS DU SILENCE !</text></svg>`,
+      // 8. Panda gourmand
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#ABEBC6"/><rect x="55" y="20" width="14" height="230" fill="#27AE60"/><rect x="330" y="20" width="14" height="230" fill="#27AE60"/><circle cx="152" cy="105" r="22" fill="#1C2833"/><circle cx="248" cy="105" r="22" fill="#1C2833"/><circle cx="200" cy="155" r="62" fill="white"/><ellipse cx="176" cy="148" rx="15" ry="18" fill="#1C2833"/><ellipse cx="224" cy="148" rx="15" ry="18" fill="#1C2833"/><circle cx="178" cy="145" r="5" fill="white"/><circle cx="222" cy="145" r="5" fill="white"/><ellipse cx="200" cy="170" rx="10" ry="7" fill="#1C2833"/><path d="M188 184 Q200 195 212 184" stroke="#1C2833" stroke-width="4" fill="none" stroke-linecap="round"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#145A32" text-anchor="middle">ZEN COMME UN PANDA !</text></svg>`,
+      // 9. Chouette savante
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#2C3E50"/><circle cx="320" cy="55" r="26" fill="#F9E79F"/><rect x="0" y="215" width="400" height="16" fill="#6E2C00"/><ellipse cx="200" cy="155" rx="52" ry="62" fill="#8E44AD"/><ellipse cx="200" cy="168" rx="34" ry="40" fill="#D7BDE2"/><circle cx="180" cy="132" r="18" fill="white" stroke="#F1C40F" stroke-width="4"/><circle cx="220" cy="132" r="18" fill="white" stroke="#F1C40F" stroke-width="4"/><circle cx="180" cy="132" r="6" fill="#1A1A1A"/><circle cx="220" cy="132" r="6" fill="#1A1A1A"/><polygon points="193,146 207,146 200,160" fill="#F39C12"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#F1C40F" text-anchor="middle">CHOUETTE TRAVAIL !</text></svg>`,
+      // 10. Montgolfière colorée
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#85C1E9"/><polygon points="0,250 110,165 220,250" fill="#5D6D7E"/><polygon points="160,250 285,150 400,250" fill="#85929E"/><path d="M140 110 C140 45 260 45 260 110 C260 150 225 175 220 185 L180 185 C175 175 140 150 140 110 Z" fill="#E74C3C"/><path d="M172 52 C165 100 175 155 188 185 L212 185 C225 155 235 100 228 52 Z" fill="#F1C40F"/><rect x="182" y="195" width="36" height="26" rx="4" fill="#A04000"/><text x="200" y="280" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#1B4F72" text-anchor="middle">ENVOLÉE VERS LE SUCCÈS !</text></svg>`,
+      // 11. Manchot sur la banquise
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#D4E6F1"/><rect x="0" y="215" width="400" height="85" fill="#5499C7"/><ellipse cx="200" cy="218" rx="135" ry="22" fill="white"/><ellipse cx="200" cy="152" rx="46" ry="64" fill="#1C2833"/><ellipse cx="200" cy="162" rx="30" ry="48" fill="white"/><circle cx="187" cy="118" r="5" fill="#1C2833"/><circle cx="213" cy="118" r="5" fill="#1C2833"/><polygon points="192,128 208,128 200,140" fill="#F39C12"/><rect x="168" y="142" width="64" height="12" rx="5" fill="#E74C3C"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">SUPER COOL LA CLASSE !</text></svg>`,
+      // 12. Licorne magique
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#F5EEF8"/><circle cx="90" cy="70" r="6" fill="#F1C40F"/><circle cx="315" cy="85" r="7" fill="#F1C40F"/><circle cx="200" cy="165" r="56" fill="white"/><polygon points="192,110 200,52 208,110" fill="#F1C40F"/><circle cx="165" cy="122" r="16" fill="#EC7063"/><circle cx="152" cy="142" r="16" fill="#F4D03F"/><circle cx="148" cy="165" r="16" fill="#58D68D"/><circle cx="185" cy="155" r="5" fill="#2C3E50"/><circle cx="218" cy="155" r="5" fill="#2C3E50"/><path d="M190 180 Q202 192 214 180" stroke="#EC7063" stroke-width="4" fill="none" stroke-linecap="round"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#7D3C98" text-anchor="middle">MAGIE DU CALME !</text></svg>`,
+      // 13. Dinosaure sympa
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#FCF3CF"/><rect x="0" y="220" width="400" height="80" fill="#52BE80"/><ellipse cx="210" cy="185" rx="68" ry="42" fill="#27AE60"/><path d="M155 175 Q140 95 165 82 Q185 82 180 165 Z" fill="#27AE60"/><circle cx="162" cy="95" r="4" fill="#1A1A1A"/><rect x="170" y="210" width="16" height="28" rx="4" fill="#1E8449"/><rect x="235" y="210" width="16" height="28" rx="4" fill="#1E8449"/><path d="M275 185 Q325 170 335 190 Q315 205 270 198 Z" fill="#27AE60"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">GÉANTS DU CALME !</text></svg>`,
+      // 14. Robot futuriste
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#212F3D"/><line x1="200" y1="45" x2="200" y2="75" stroke="#BDC3C7" stroke-width="6"/><circle cx="200" cy="40" r="10" fill="#E74C3C"/><rect x="150" y="75" width="100" height="65" rx="14" fill="#85929E"/><circle cx="178" cy="103" r="11" fill="#5DADE2"/><circle cx="222" cy="103" r="11" fill="#5DADE2"/><rect x="178" y="122" width="44" height="8" rx="4" fill="#2ECC71"/><rect x="140" y="148" width="120" height="85" rx="14" fill="#ABB2B9"/><circle cx="200" cy="188" r="18" fill="#F1C40F"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#5DADE2" text-anchor="middle">CIRCUITS AU TOP !</text></svg>`,
+      // 15. Île tropicale
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#85C1E9"/><rect x="0" y="210" width="400" height="90" fill="#2980B9"/><path d="M110 215 Q200 170 290 215 Z" fill="#F4D03F"/><path d="M195 190 Q185 130 205 95" stroke="#7E5109" stroke-width="12" fill="none"/><path d="M205 95 Q155 80 140 115" stroke="#27AE60" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M205 95 Q255 80 270 115" stroke="#27AE60" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M205 95 Q200 55 235 65" stroke="#2ECC71" stroke-width="12" fill="none" stroke-linecap="round"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">CAP SUR LE CALME !</text></svg>`,
+      // 16. Abeille & fleurs
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#EBF5FB"/><rect x="0" y="225" width="400" height="75" fill="#58D68D"/><ellipse cx="185" cy="115" rx="22" ry="30" fill="rgba(255,255,255,0.85)"/><ellipse cx="220" cy="115" rx="22" ry="30" fill="rgba(255,255,255,0.85)"/><ellipse cx="200" cy="155" rx="52" ry="34" fill="#F1C40F"/><rect x="178" y="123" width="12" height="64" fill="#1C2833"/><rect x="202" y="122" width="12" height="66" fill="#1C2833"/><circle cx="236" cy="148" r="5" fill="#1C2833"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#145A32" text-anchor="middle">BZZZ... QUEL CALME !</text></svg>`,
+      // 17. Renard roux
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#FDEBD0"/><polygon points="55,230 90,115 125,230" fill="#1E8449"/><polygon points="275,230 310,115 345,230" fill="#1E8449"/><polygon points="145,130 165,75 190,125" fill="#D35400"/><polygon points="255,130 235,75 210,125" fill="#D35400"/><polygon points="140,145 260,145 200,220" fill="#E67E22"/><polygon points="140,145 178,175 200,220" fill="white"/><polygon points="260,145 222,175 200,220" fill="white"/><circle cx="180" cy="152" r="5" fill="#1A1A1A"/><circle cx="220" cy="152" r="5" fill="#1A1A1A"/><circle cx="200" cy="215" r="7" fill="#1A1A1A"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#A04000" text-anchor="middle">MALINS COMME UN RENARD !</text></svg>`,
+      // 18. Baleine bleue
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#D6EAF8"/><rect x="0" y="205" width="400" height="95" fill="#2E86C1"/><path d="M195 110 Q180 70 160 80" stroke="#5DADE2" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M205 110 Q220 70 240 80" stroke="#5DADE2" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M115 175 C115 115 265 115 275 175 C275 205 125 205 115 175 Z" fill="#3498DB"/><polygon points="270,175 315,145 305,195" fill="#2874A6"/><circle cx="152" cy="162" r="5" fill="#1A1A1A"/><path d="M142 180 Q165 192 188 180" stroke="white" stroke-width="4" fill="none" stroke-linecap="round"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="white" text-anchor="middle">OCÉAN DE TRANQUILLITÉ !</text></svg>`,
+      // 19. Médaille d'or
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#EBDEF0"/><polygon points="150,35 185,35 205,125 175,125" fill="#2980B9"/><polygon points="250,35 215,35 195,125 225,125" fill="#E74C3C"/><circle cx="200" cy="165" r="58" fill="#F1C40F" stroke="#F39C12" stroke-width="8"/><polygon points="200,125 210,152 238,152 215,168 224,195 200,178 176,195 185,168 162,152 190,152" fill="white"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="23" font-weight="bold" fill="#6C3483" text-anchor="middle">MÉDAILLE D'OR !</text></svg>`,
+      // 20. Train vapeur
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#D5F5E3"/><rect x="0" y="225" width="400" height="14" fill="#566573"/><circle cx="145" cy="70" r="14" fill="white"/><circle cx="170" cy="52" r="18" fill="white"/><rect x="135" y="90" width="22" height="35" fill="#2C3E50"/><rect x="120" y="125" width="105" height="65" rx="8" fill="#E74C3C"/><rect x="210" y="95" width="65" height="95" rx="6" fill="#3498DB"/><rect x="225" y="110" width="35" height="30" rx="4" fill="#AED6F1"/><circle cx="152" cy="202" r="22" fill="#2C3E50" stroke="#F1C40F" stroke-width="5"/><circle cx="242" cy="202" r="22" fill="#2C3E50" stroke="#F1C40F" stroke-width="5"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#1E8449" text-anchor="middle">EN ROUTE POUR LE SUCCÈS !</text></svg>`,
+      // 21. Tortue marine
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#48C9B0"/><ellipse cx="145" cy="185" rx="28" ry="12" transform="rotate(25 145 185)" fill="#1E8449"/><ellipse cx="255" cy="185" rx="28" ry="12" transform="rotate(-25 255 185)" fill="#1E8449"/><circle cx="285" cy="145" r="22" fill="#27AE60"/><circle cx="292" cy="140" r="4" fill="#1A1A1A"/><path d="M135 160 A65 55 0 0 1 265 160 Z" fill="#117864"/><path d="M150 155 A50 40 0 0 1 250 155 Z" fill="#F39C12"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="white" text-anchor="middle">DOUCEMENT MAIS SÛREMENT !</text></svg>`,
+      // 22. Astronaute sur la Lune
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#17202A"/><circle cx="80" cy="65" r="24" fill="#3498DB"/><path d="M0 220 Q200 185 400 220 L400 300 L0 300 Z" fill="#BDC3C7"/><rect x="172" y="135" width="56" height="65" rx="14" fill="white"/><circle cx="200" cy="105" r="34" fill="white"/><rect x="178" y="90" width="44" height="26" rx="10" fill="#2E86C1"/><line x1="265" y1="115" x2="265" y2="210" stroke="#F1C40F" stroke-width="5"/><polygon points="265,115 315,130 265,145" fill="#E74C3C"/><text x="200" y="278" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#2C3E50" text-anchor="middle">OBJECTIF LUNE ATTEINT !</text></svg>`,
+      // 23. Koala
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#E8F8F5"/><rect x="188" y="20" width="24" height="225" fill="#873600"/><circle cx="145" cy="120" r="26" fill="#85929E"/><circle cx="255" cy="120" r="26" fill="#85929E"/><circle cx="200" cy="145" r="52" fill="#AEB6BF"/><circle cx="180" cy="135" r="5" fill="#1A1A1A"/><circle cx="220" cy="135" r="5" fill="#1A1A1A"/><ellipse cx="200" cy="155" rx="12" ry="18" fill="#2C3E50"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#117864" text-anchor="middle">CALME ET CONCENTRATION !</text></svg>`,
+      // 24. Phare au bord de l'océan
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#283747"/><polygon points="200,82 380,45 380,120" fill="rgba(249, 231, 159, 0.45)"/><rect x="0" y="220" width="400" height="80" fill="#2E86C1"/><polygon points="175,220 185,100 215,100 225,220" fill="white"/><polygon points="178,190 222,190 220,160 180,160" fill="#E74C3C"/><polygon points="182,130 218,130 216,105 184,105" fill="#E74C3C"/><rect x="186" y="75" width="28" height="25" fill="#F1C40F"/><polygon points="182,75 200,52 218,75" fill="#C0392B"/><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="white" text-anchor="middle">GARDIENS DU CALME !</text></svg>`,
+      // 25. Feu d'artifice de fête
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1B2631"/><g stroke="#F1C40F" stroke-width="4" stroke-linecap="round"><line x1="120" y1="100" x2="120" y2="55"/><line x1="120" y1="100" x2="120" y2="145"/><line x1="120" y1="100" x2="75" y2="100"/><line x1="120" y1="100" x2="165" y2="100"/><line x1="120" y1="100" x2="88" y2="68"/><line x1="120" y1="100" x2="152" y2="132"/></g><g stroke="#EC7063" stroke-width="4" stroke-linecap="round"><line x1="275" y1="115" x2="275" y2="65"/><line x1="275" y1="115" x2="275" y2="165"/><line x1="275" y1="115" x2="225" y2="115"/><line x1="275" y1="115" x2="325" y2="115"/><line x1="275" y1="115" x2="240" y2="80"/><line x1="275" y1="115" x2="310" y2="150"/></g><g stroke="#58D68D" stroke-width="4" stroke-linecap="round"><line x1="200" y1="175" x2="200" y2="135"/><line x1="200" y1="175" x2="200" y2="215"/><line x1="200" y1="175" x2="160" y2="175"/><line x1="200" y1="175" x2="240" y2="175"/></g><text x="200" y="276" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#F9E79F" text-anchor="middle">FÉLICITATIONS À TOUS !</text></svg>`
+    ];
+
+    const builtInImages = builtInSvgs.map(
+      svg => 'data:image/svg+xml;utf8,' + encodeURIComponent(svg)
+    );
+
+    // Variables d'état de l'application
+    let customImages = [];
+    let currentImageIndex = 0;
+    let tiles = [];
+    let isRunning = false;
+    let isPaused = false;
+    let simulationMode = false;
+    let soundEnabled = true;
+    let audioContext, analyser, microphone, dataArray, sfxContext;
+    let calmTimer = 0;
+    let loudTimer = 0;
+    let lastTime = Date.now();
+    let celebrationPlayed = false;
+
+    // Affichage et masquage des notifications non-bloquantes
+    function showMessage(text) {
+      messageBox.textContent = text;
+      messageBox.classList.add('visible');
+    }
+
+    function hideMessage() {
+      messageBox.classList.remove('visible');
+    }
+
+    // Synthèse sonore douce via Web Audio API (sans fichier externe)
+    function playTone(type) {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!sfxContext) {
+          sfxContext = new AudioCtx();
+        }
+        if (sfxContext.state === 'suspended') {
+          sfxContext.resume();
+        }
+
+        const ctx = sfxContext;
+        const now = ctx.currentTime;
+
+        if (type === 'reveal') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.16);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } else if (type === 'win') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+            gain.gain.setValueAtTime(0.12, now + idx * 0.12);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.12);
+            osc.stop(now + idx * 0.12 + 0.46);
+          });
+        }
+      } catch (e) {
+        // Ignorer si l'audio est bloqué par le navigateur
+      }
+    }
+
+    // Création de la grille de 16 tuiles mystères
+    function createGrid() {
+      gridOverlay.innerHTML = '';
+      tiles = [];
+      for (let i = 0; i < 16; i++) {
+        const tile = document.createElement('div');
+        tile.classList.add('tile');
+        tile.textContent = '?';
+        gridOverlay.appendChild(tile);
+        tiles.push(tile);
+      }
+      updateCounter();
+    }
+
+    function updateCounter() {
+      const revealedCount = tiles.filter(t => t.classList.contains('revealed')).length;
+      tilesCount.textContent = revealedCount;
+    }
+
+    // Chargement de l'image suivante
+    function loadNextImage() {
+      const activeList = customImages.length > 0 ? customImages : builtInImages;
+      const idx = currentImageIndex % activeList.length;
+      mysteryImg.src = activeList[idx];
+      imgCounter.textContent = `${idx + 1} / ${activeList.length}`;
+      currentImageIndex++;
+      createGrid();
+      calmTimer = 0;
+      loudTimer = 0;
+      celebrationPlayed = false;
+      document.body.style.backgroundColor = 'var(--bg-calm)';
+      if (isRunning && !isPaused) {
+        statusText.textContent = '🤫 Chut... On écoute le calme';
+      }
+    }
+
+    // Importation d'images personnalisées par l'enseignant
+    imageLoader.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files);
+      if (files.length > 0) {
+        customImages = files.map(file => URL.createObjectURL(file));
+        currentImageIndex = 0;
+        loadNextImage();
+        showMessage(`✅ ${files.length} image(s) chargée(s) avec succès !`);
+        setTimeout(hideMessage, 3500);
+      }
+    });
+
+    // Mise à jour des réglages
+    thresholdSlider.addEventListener('input', (e) => {
+      threshVal.textContent = e.target.value;
+      thresholdMarker.style.left = e.target.value + '%';
+    });
+
+    speedSlider.addEventListener('input', (e) => {
+      speedVal.textContent = e.target.value;
+    });
+
+    simSlider.addEventListener('input', (e) => {
+      simVal.textContent = e.target.value;
+    });
+
+    soundToggle.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundToggle.textContent = soundEnabled ? '🔔 Sons : Activés' : '🔕 Sons : Coupés';
+    });
+
+    nextBtn.addEventListener('click', loadNextImage);
+
+    // Bouton Pause / Reprendre
+    pauseBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      if (isPaused) {
+        pauseBtn.textContent = '▶️ Reprendre';
+        statusText.textContent = '⏸️ Jeu en pause';
+        document.body.style.backgroundColor = '#34495e';
+      } else {
+        pauseBtn.textContent = '⏸️ Pause';
+        lastTime = Date.now();
+      }
+    });
+
+    // Démarrage du microphone (avec bascule automatique vers le mode simulation si refusé)
+    startBtn.addEventListener('click', async () => {
+      if (isRunning) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioContext.createAnalyser();
+        microphone = audioContext.createMediaStreamSource(stream);
+        microphone.connect(analyser);
+        analyser.fftSize = 256;
+        dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+        hideMessage();
+        isRunning = true;
+        startBtn.style.display = 'none';
+        pauseBtn.style.display = 'inline-flex';
+        lastTime = Date.now();
+        updateLoop();
+      } catch (err) {
+        // Activation du mode simulation pour permettre l'utilisation même sans micro autorisé
+        simulationMode = true;
+        isRunning = true;
+        startBtn.style.display = 'none';
+        pauseBtn.style.display = 'inline-flex';
+        simGroup.classList.add('visible');
+        showMessage("ℹ️ Microphone non accessible : le mode simulation est activé. Utilisez le curseur « Volume simulé » ci-dessous pour tester.");
+        lastTime = Date.now();
+        updateLoop();
+      }
+    });
+
+    function revealOneTile() {
+      const hiddenTiles = tiles.filter(t => !t.classList.contains('revealed'));
+      if (hiddenTiles.length > 0) {
+        const randomTile = hiddenTiles[Math.floor(Math.random() * hiddenTiles.length)];
+        randomTile.classList.add('revealed');
+        updateCounter();
+        if (hiddenTiles.length > 1) {
+          playTone('reveal');
+        }
+      }
+    }
+
+    function hideOneTile() {
+      const revealedTiles = tiles.filter(t => t.classList.contains('revealed'));
+      if (revealedTiles.length > 0) {
+        const randomTile = revealedTiles[Math.floor(Math.random() * revealedTiles.length)];
+        randomTile.classList.remove('revealed');
+        updateCounter();
+      }
+    }
+
+    // Boucle principale d'analyse et de mise à jour visuelle
+    function updateLoop() {
+      if (!isRunning) return;
+      requestAnimationFrame(updateLoop);
+
+      const now = Date.now();
+      const deltaTime = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (isPaused) return;
+
+      let volume = 0;
+      if (simulationMode) {
+        volume = parseInt(simSlider.value, 10);
+      } else {
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i];
+        }
+        const average = sum / dataArray.length;
+        volume = Math.min(100, Math.round((average / 128) * 100));
+      }
+
+      meterFill.style.width = volume + '%';
+      volVal.textContent = volume;
+
+      const maxThreshold = parseInt(thresholdSlider.value, 10);
+      const warningThreshold = maxThreshold * 0.75;
+      const revealSpeed = parseFloat(speedSlider.value);
+
+      const allRevealed = tiles.every(t => t.classList.contains('revealed'));
+
+      if (allRevealed) {
+        document.body.style.backgroundColor = 'var(--bg-win)';
+        statusText.textContent = '🎉 Bravo ! Image révélée !';
+        if (!celebrationPlayed) {
+          celebrationPlayed = true;
+          playTone('win');
+        }
+        return;
+      }
+
+      // Logique des 3 niveaux sonores : Calme (vert), Avertissement (orange), Trop bruyant (rouge)
+      if (volume < warningThreshold) {
+        document.body.style.backgroundColor = 'var(--bg-calm)';
+        statusText.textContent = '🤫 Calme parfait...';
+        loudTimer = 0;
+        calmTimer += deltaTime;
+
+        if (calmTimer >= revealSpeed) {
+          revealOneTile();
+          calmTimer = 0;
+        }
+      } else if (volume < maxThreshold) {
+        document.body.style.backgroundColor = 'var(--bg-warn)';
+        statusText.textContent = '⚠️ Attention au volume...';
+        calmTimer = 0;
+        loudTimer = 0;
+      } else {
+        document.body.style.backgroundColor = 'var(--bg-loud)';
+        statusText.textContent = '🔊 Trop de bruit !';
+        calmTimer = 0;
+        loudTimer += deltaTime;
+
+        // Referme une case si le bruit dépasse le seuil trop longtemps
+        const penaltyDelay = Math.max(1.5, revealSpeed * 0.8);
+        if (loudTimer >= penaltyDelay) {
+          hideOneTile();
+          loudTimer = 0;
+        }
+      }
+    }
+
+    // Initialisation au chargement
+    window.addEventListener('DOMContentLoaded', () => {
+      thresholdMarker.style.left = thresholdSlider.value + '%';
+      loadNextImage();
+    });
+  </script>
+</body>
+</html>
